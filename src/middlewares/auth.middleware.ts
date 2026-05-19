@@ -1,23 +1,9 @@
 import type { Request, Response, NextFunction } from 'express';
-import jwt from 'jsonwebtoken';
 import { ApiError } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
+import { authSessionService } from '../services/authSession.service.js';
 import prisma from '../config/db.js';
 
-/**
- * JWT payload interface
- */
-interface JwtPayload {
-  id: number;
-  email: string;
-  role: string;
-  iat?: number;
-  exp?: number;
-}
-
-/**
- * Authenticate user using JWT
- */
 export const authenticate = asyncHandler(
   async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     const authHeader = req.headers.authorization;
@@ -26,45 +12,32 @@ export const authenticate = asyncHandler(
       throw ApiError.unauthorized('Access token is required');
     }
 
-    const token = authHeader.substring(7); // remove "Bearer "
+    const token = authHeader.substring(7);
 
-    try {
-      const jwtSecret = process.env.JWT_SECRET;
-      if (!jwtSecret) throw ApiError.internal('JWT secret missing');
+    const session = await authSessionService.validateSession(token);
 
-      const decoded = jwt.verify(token, jwtSecret) as JwtPayload;
+    const user = await prisma.user.findUnique({
+      where: { id: session.id },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+      },
+    });
 
-      // Get user from database
-      const user = await prisma.user.findUnique({
-        where: { id: decoded.id },
-        select: {
-          id: true,
-          name: true,
-          email: true,
-          role: true,
-        },
-      });
-
-      if (!user) {
-        throw ApiError.unauthorized('User not found. Invalid token.');
-      }
-
-      // Attach user to request
-      req.user = {
-        id: user.id,
-        email: user.email,
-        name: user.name,
-        role: user.role,
-      };
-
-      next();
-    } catch (error) {
-      if (error instanceof jwt.TokenExpiredError) throw ApiError.unauthorized('Token expired');
-      if (error instanceof jwt.JsonWebTokenError) throw ApiError.unauthorized('Invalid token');
-      if (error instanceof jwt.NotBeforeError) throw ApiError.unauthorized('Token not active');
-
-      throw ApiError.unauthorized('Authentication failed');
+    if (!user) {
+      throw ApiError.unauthorized('Invalid or expired token');
     }
+
+    req.user = {
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      role: user.role,
+    };
+
+    next();
   },
 );
 

@@ -1,18 +1,29 @@
+import { randomUUID } from 'crypto';
 import jwt from 'jsonwebtoken';
+import { jwtConfig } from '../config/jwt.js';
 
 interface JWTPayload {
-  id: number; // FIXED (was string)
-  email: string; // FIXED (your loginUser sends email)
-  role: string; // FIXED (your loginUser sends role)
+  id: number;
+  email: string;
+  role: string;
 }
 
-export const generateToken = (payload: JWTPayload): string => {
-  const secret = process.env.JWT_SECRET;
-  if (!secret) {
+interface GenerateTokenResult {
+  token: string;
+  jti: string;
+}
+
+export const generateToken = (payload: JWTPayload): GenerateTokenResult => {
+  if (!jwtConfig.secret) {
     throw new Error('JWT_SECRET not set in environment');
   }
 
-  return jwt.sign(payload, secret, {
-    expiresIn: '1d',
+  const jti = randomUUID();
+
+  const token = jwt.sign(payload, jwtConfig.secret, {
+    jwtid: jti,
+    expiresIn: jwtConfig.expireIn as jwt.SignOptions['expiresIn'],
   });
+
+  return { token, jti };
 };

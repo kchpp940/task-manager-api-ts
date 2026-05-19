@@ -7,6 +7,14 @@ export class CacheService {
     this.defaultTTL = defaultTTL;
   }
 
+  private static getSessionKey(userId: string, jti: string): string {
+    return `session:${userId}:${jti}`;
+  }
+
+  private static getBlacklistKey(jti: string): string {
+    return `blacklist:${jti}`;
+  }
+
   // ========================
   // USER CACHE (using email)
   // ========================
@@ -44,18 +52,24 @@ export class CacheService {
   // SESSIONS
   // =====================================
 
-  async createSession(sessionId: string, userId: string, ttl = 86400): Promise<void> {
-    const key = `session:${sessionId}`;
-    await redisUtils.setJSON(key, { userId, createdAt: Date.now() }, ttl);
+  async createSession(userId: string, jti: string, ttl: number): Promise<void> {
+    const key = CacheService.getSessionKey(userId, jti);
+    await redisUtils.setJSON(key, { userId, jti, createdAt: Date.now() }, ttl);
   }
 
-  async getSession(sessionId: string) {
-    const key = `session:${sessionId}`;
+  async getSession(userId: string, jti: string) {
+    const key = CacheService.getSessionKey(userId, jti);
     return await redisUtils.getJSON(key);
   }
 
-  async deleteSession(sessionId: string) {
-    await redisUtils.del(`session:${sessionId}`);
+  async deleteSession(userId: string, jti: string) {
+    const key = CacheService.getSessionKey(userId, jti);
+    await redisUtils.del(key);
+  }
+
+  async deleteAllSessionsForUser(userId: string) {
+    const pattern = `session:${userId}:*`;
+    return await redisUtils.deleteByPattern(pattern);
   }
 
   // ======================================
@@ -83,12 +97,14 @@ export class CacheService {
   // TOKEN BLACKLIST
   // ======================================
 
-  async blacklistToken(token: string, expiresIn: number) {
-    await redisUtils.setEx(`blacklist:${token}`, '1', expiresIn);
+  async blacklistToken(jti: string, expiresIn: number) {
+    const key = CacheService.getBlacklistKey(jti);
+    await redisUtils.setEx(key, '1', expiresIn);
   }
 
-  async isTokenBlacklisted(token: string) {
-    return await redisUtils.exists(`blacklist:${token}`);
+  async isTokenBlacklisted(jti: string) {
+    const key = CacheService.getBlacklistKey(jti);
+    return await redisUtils.exists(key);
   }
 
   // Generic helpers
