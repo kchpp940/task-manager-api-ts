@@ -1,7 +1,8 @@
 import prisma from '../config/db.js';
-import { TaskAccessPolicy, UserContext } from '../policies/task.policy.js';
+import { ApiError } from '../utils/ApiError.js';
 
 export const taskService = {
+  // CREATE
   async createTask(ownerId: number, data: any) {
     return prisma.task.create({
       data: {
@@ -13,17 +14,15 @@ export const taskService = {
     });
   },
 
-  async getTasks(query: any, user: UserContext) {
+  // GET LIST
+  async getTasks(query: any) {
     const { status, search, page = 1, limit = 10, dueBefore } = query;
-
-    const policy = new TaskAccessPolicy(null, user);
 
     return prisma.task.findMany({
       where: {
         status: status || undefined,
         title: search ? { contains: search, mode: 'insensitive' } : undefined,
         createdAt: dueBefore ? { lte: new Date(dueBefore as string) } : undefined,
-        ...policy.getListFilter(),
       },
       skip: (Number(page) - 1) * Number(limit),
       take: Number(limit),
@@ -31,54 +30,43 @@ export const taskService = {
     });
   },
 
-  async getTaskById(id: number, user: UserContext) {
+  // GET ONE
+  async getTaskById(id: number) {
     const task = await prisma.task.findUnique({ where: { id } });
-    return new TaskAccessPolicy(task, user).canView();
+    if (!task) throw ApiError.notFound('Task not found');
+    return task;
   },
 
-  async updateTask(id: number, data: any, user: UserContext) {
-    const task = await prisma.task.findUnique({ where: { id } });
-    const policy = new TaskAccessPolicy(task, user);
-    const sanitized = policy.sanitizeUpdateFields(data);
-
+  // UPDATE
+  async updateTask(id: number, data: any) {
     return prisma.task.update({
       where: { id },
-      data: sanitized,
+      data,
     });
   },
 
-  async deleteTask(id: number, user: UserContext) {
-    const task = await prisma.task.findUnique({ where: { id } });
-    new TaskAccessPolicy(task, user).canDelete();
-
+  // DELETE
+  async deleteTask(id: number) {
     await prisma.task.delete({ where: { id } });
   },
 
-  async assignTask(id: number, assigneeId: number, user: UserContext) {
-    const task = await prisma.task.findUnique({ where: { id } });
-    const policy = new TaskAccessPolicy(task, user);
-
-    await policy.validateAssignee(assigneeId, (uid) =>
-      prisma.user.findUnique({ where: { id: uid } }),
-    );
-
+  // ASSIGN TASK (ADMIN ONLY)
+  async assignTask(id: number, assigneeId: number) {
     return prisma.task.update({
       where: { id },
       data: { assigneeId },
     });
   },
 
-  async markComplete(id: number, user: UserContext) {
-    const task = await prisma.task.findUnique({ where: { id } });
-    const policy = new TaskAccessPolicy(task, user);
-    policy.canComplete();
-
+  // COMPLETE
+  async markComplete(id: number) {
     return prisma.task.update({
       where: { id },
       data: { status: 'completed' },
     });
   },
 
+  // TODAY TASKS
   async getTodayTasks(userId: number) {
     const todayStart = new Date();
     todayStart.setHours(0, 0, 0, 0);

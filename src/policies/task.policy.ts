@@ -1,139 +1,88 @@
-import { Task, User } from '@prisma/client';
+import prisma from '../config/db.js';
 import { ApiError } from '../utils/ApiError.js';
 
-export interface UserContext {
+export interface TaskAccessContext {
+  taskId: number;
   userId: number;
   userRole: string;
 }
 
-export interface AssignValidationResult {
-  assignee: User;
+export interface TaskWithAccess extends TaskAccessContext {
+  task: {
+    id: number;
+    ownerId: number;
+    assigneeId: number | null;
+  };
 }
 
-export interface TaskUpdateFields {
-  title?: string;
-  description?: string;
+export interface CommentDeleteContext {
+  comment: {
+    userId: number;
+    task: {
+      ownerId: number;
+    };
+  };
+  userId: number;
+  userRole: string;
 }
 
-export interface TaskAssignFields {
-  assigneeId: number;
-}
+export const TaskAccessPolicy = {
+  async ensureCanReadTask({
+    taskId,
+    userId,
+    userRole,
+  }: TaskAccessContext): Promise<TaskWithAccess> {
+    const task = await prisma.task.findUnique({
+      where: { id: taskId },
+      select: { id: true, ownerId: true, assigneeId: true },
+    });
 
-const PROTECTED_FIELDS = ['id', 'ownerId', 'assigneeId', 'status', 'createdAt'] as const;
-
-export class TaskAccessPolicy {
-  private task: Task | null;
-  private user: UserContext;
-
-  constructor(task: Task | null, user: UserContext) {
-    this.task = task;
-    this.user = user;
-  }
-
-  private isAdmin(): boolean {
-    return this.user.userRole === 'admin';
-  }
-
-  private isOwner(): boolean {
-    return this.task !== null && this.task.ownerId === this.user.userId;
-  }
-
-  private isAssignee(): boolean {
-    return this.task !== null && this.task.assigneeId === this.user.userId;
-  }
-
-  ensureExists(): Task {
-    if (!this.task) {
+    if (!task) {
       throw ApiError.notFound('Task not found');
     }
-    return this.task;
-  }
 
-  canView(): Task {
-    const task = this.ensureExists();
-    if (this.isAdmin() || this.isOwner() || this.isAssignee()) {
-      return task;
-    }
-    throw ApiError.notFound('Task not found');
-  }
+    const isOwner = task.ownerId === userId;
+    const isAssignee = task.assigneeId === userId;
+    const isAdmin = userRole === 'admin';
 
-  canModify(): Task {
-    const task = this.ensureExists();
-    if (this.isAdmin() || this.isOwner()) {
-      return task;
-    }
-    throw ApiError.forbidden('You are not authorized to modify this task');
-  }
-
-  canDelete(): Task {
-    const task = this.ensureExists();
-    if (this.isAdmin() || this.isOwner()) {
-      return task;
-    }
-    throw ApiError.forbidden('You are not authorized to delete this task');
-  }
-
-  canAssign(): Task {
-    const task = this.ensureExists();
-    if (this.isAdmin() || this.isOwner()) {
-      return task;
-    }
-    throw ApiError.forbidden('You are not authorized to assign this task');
-  }
-
-  canComplete(): Task {
-    const task = this.ensureExists();
-    if (this.isAdmin() || this.isOwner() || this.isAssignee()) {
-      return task;
-    }
-    throw ApiError.forbidden('You are not authorized to complete this task');
-  }
-
-  sanitizeUpdateFields(fields: Record<string, any>): TaskUpdateFields {
-    this.canModify();
-
-    const sanitized: TaskUpdateFields = {};
-
-    if (fields.title !== undefined) {
-      sanitized.title = fields.title;
-    }
-    if (fields.description !== undefined) {
-      sanitized.description = fields.description;
+    if (!isOwner && !isAssignee && !isAdmin) {
+      throw ApiError.forbidden('You do not have permission to access this task');
     }
 
-    const receivedProtected = Object.keys(fields).filter((key) =>
-      (PROTECTED_FIELDS as readonly string[]).includes(key),
-    );
-    if (receivedProtected.length > 0) {
-      throw ApiError.forbidden(
-        `Cannot modify protected fields via update: ${receivedProtected.join(', ')}. ` +
-          `Use assign endpoint for assigneeId, complete endpoint for status.`,
-      );
+    return { taskId, userId, userRole, task };
+  },
+
+  async ensureCanManageTask({
+    taskId,
+    userId,
+    userRole,
+  }: TaskAccessContext): Promise<TaskWithAccess> {
+    const task = await prisma.task.findUnique({
+      where: { id: taskId },
+      select: { id: true, ownerId: true, assigneeId: true },
+    });
+
+    if (!task) {
+      throw ApiError.notFound('Task not found');
     }
 
-    return sanitized;
-  }
+    const isOwner = task.ownerId === userId;
+    const isAdmin = userRole === 'admin';
 
-  async validateAssignee(
-    assigneeId: number,
-    fetchUser: (id: number) => Promise<User | null>,
-  ): Promise<AssignValidationResult> {
-    this.canAssign();
-
-    const assignee = await fetchUser(assigneeId);
-    if (!assignee) {
-      throw ApiError.notFound('Assignee user not found');
+    if (!isOwner && !isAdmin) {
+      throw ApiError.forbidden('You do not have permission to manage this task');
     }
 
-    return { assignee };
-  }
+    return { taskId, userId, userRole, task };
+  },
 
-  getListFilter(): any {
-    if (this.isAdmin()) {
-      return {};
+  ensureCanDeleteComment({ comment, userId, userRole }: CommentDeleteContext): void {
+    const isCommentAuthor = comment.userId === userId;
+    const isAdmin = userRole === 'admin';
+    const isTaskOwner = comment.task.ownerId === userId;
+
+    if (!isCommentAuthor && !isAdmin && !isTaskOwner) {
+      throw ApiError.forbidden('You do not have permission to delete this comment');
     }
-    return {
-      OR: [{ ownerId: this.user.userId }, { assigneeId: this.user.userId }],
-    };
-  }
-}
+  },
+};
