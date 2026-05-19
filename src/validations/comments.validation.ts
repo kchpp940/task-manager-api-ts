@@ -8,22 +8,4 @@ export const createCommentSchema = Joi.object({
     'string.max': 'Comment must be less than 500 characters',
     'any.required': 'Comment content is required',
   }),
-}).options({ abortEarly: false, stripUnknown: true });
-
-export const taskIdParamSchema = Joi.object({
-  taskId: Joi.number().integer().positive().required().messages({
-    'number.base': 'Task ID must be a number',
-    'number.integer': 'Task ID must be an integer',
-    'number.positive': 'Task ID must be a positive number',
-    'any.required': 'Task ID is required',
-  }),
-}).options({ abortEarly: false, stripUnknown: true });
-
-export const commentIdParamSchema = Joi.object({
-  id: Joi.number().integer().positive().required().messages({
-    'number.base': 'Comment ID must be a number',
-    'number.integer': 'Comment ID must be an integer',
-    'number.positive': 'Comment ID must be a positive number',
-    'any.required': 'Comment ID is required',
-  }),
-}).options({ abortEarly: false, stripUnknown: true });
+});

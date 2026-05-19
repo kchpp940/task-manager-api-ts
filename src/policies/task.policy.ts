@@ -16,12 +16,7 @@ export interface TaskWithAccess extends TaskAccessContext {
 }
 
 export interface CommentDeleteContext {
-  comment: {
-    userId: number;
-    task: {
-      ownerId: number;
-    };
-  };
+  commentId: number;
   userId: number;
   userRole: string;
 }
@@ -76,12 +71,35 @@ export const TaskAccessPolicy = {
     return { taskId, userId, userRole, task };
   },
 
-  ensureCanDeleteComment({ comment, userId, userRole }: CommentDeleteContext): void {
+  async ensureCanDeleteComment({
+    commentId,
+    userId,
+    userRole,
+  }: CommentDeleteContext): Promise<void> {
+    const comment = await prisma.comment.findUnique({
+      where: { id: commentId },
+      select: { id: true, userId: true, taskId: true },
+    });
+
+    if (!comment) {
+      throw ApiError.notFound('Comment not found');
+    }
+
     const isCommentAuthor = comment.userId === userId;
     const isAdmin = userRole === 'admin';
-    const isTaskOwner = comment.task.ownerId === userId;
 
-    if (!isCommentAuthor && !isAdmin && !isTaskOwner) {
+    if (isCommentAuthor || isAdmin) {
+      return;
+    }
+
+    const task = await prisma.task.findUnique({
+      where: { id: comment.taskId },
+      select: { ownerId: true },
+    });
+
+    const isTaskOwner = task && task.ownerId === userId;
+
+    if (!isTaskOwner) {
       throw ApiError.forbidden('You do not have permission to delete this comment');
     }
   },

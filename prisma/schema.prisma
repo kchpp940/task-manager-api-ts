@@ -45,3 +45,35 @@ model Comment {
   user      User     @relation(fields: [userId], references: [id])
   createdAt DateTime @default(now())
 }
+
+enum AuditAction {
+  TASK_CREATED
+  TASK_UPDATED
+  TASK_ASSIGNED
+  TASK_COMPLETED
+  TASK_DELETED
+  COMMENT_CREATED
+  COMMENT_DELETED
+}
+
+model AuditLog {
+  id             Int         @id @default(autoincrement())
+  action         AuditAction
+  operatorId     Int
+  operatorName   String
+  operatorEmail  String
+  operatorRole   String
+  taskId         Int?
+  taskOwnerId    Int?
+  taskAssigneeId Int?
+  oldValues      Json?
+  newValues      Json?
+  createdAt      DateTime    @default(now())
+
+  @@index([operatorId])
+  @@index([taskId])
+  @@index([taskOwnerId])
+  @@index([taskAssigneeId])
+  @@index([action])
+  @@index([createdAt])
+}
