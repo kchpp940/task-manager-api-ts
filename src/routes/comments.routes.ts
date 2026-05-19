@@ -2,8 +2,13 @@ import { Router } from 'express';
 import { authMiddleware } from '../middlewares/auth.middleware.js';
 import { validate } from '../middlewares/validate.js';
 
-import { createComment, getComments, deleteComment } from '../controllers/comments.controller.js';
-import { createCommentSchema } from '../validations/comments.validation.js';
+import {
+  createComment,
+  getComments,
+  updateComment,
+  deleteComment,
+} from '../controllers/comments.controller.js';
+import { createCommentSchema, updateCommentSchema } from '../validations/comments.validation.js';
 
 const router = Router();
 
@@ -15,6 +20,8 @@ router.post(
 );
 
 router.get('/tasks/:taskId/comments', authMiddleware, getComments);
+
+router.put('/comments/:id', authMiddleware, validate(updateCommentSchema), updateComment);
 
 router.delete('/comments/:id', authMiddleware, deleteComment);
 

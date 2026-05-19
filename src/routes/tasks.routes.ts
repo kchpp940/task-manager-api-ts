@@ -1,6 +1,5 @@
 import { Router } from 'express';
 import { authMiddleware } from '../middlewares/auth.middleware.js';
-import { validate } from '../middlewares/validate.js';
 import {
   createTask,
   getTasks,
@@ -8,20 +7,15 @@ import {
   updateTask,
   deleteTask,
   completeTask,
-  assignTask,
+  assignTask, // ⭐ MUST BE IMPORTED
 } from '../controllers/tasks.controller.js';
-import {
-  createTaskValidation,
-  updateTaskValidation,
-  getTasksQueryValidation,
-} from '../validations/task.validation.js';
 
 const taskRouter = Router();
 
-taskRouter.post('/', authMiddleware, validate(createTaskValidation), createTask);
-taskRouter.get('/', authMiddleware, validate(getTasksQueryValidation, 'query'), getTasks);
+taskRouter.post('/', authMiddleware, createTask);
+taskRouter.get('/', authMiddleware, getTasks);
 taskRouter.get('/:id', authMiddleware, getTaskById);
-taskRouter.put('/:id', authMiddleware, validate(updateTaskValidation), updateTask);
+taskRouter.put('/:id', authMiddleware, updateTask);
 taskRouter.delete('/:id', authMiddleware, deleteTask);
 
 // ⭐ COMPLETE TASK

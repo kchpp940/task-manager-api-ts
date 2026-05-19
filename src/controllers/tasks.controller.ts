@@ -1,7 +1,6 @@
 import { Request, Response } from 'express';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { taskService } from '../services/task.service.js';
-import { TaskQueryParams } from '../builders/task.query.builder.js';
 
 // CREATE TASK
 export const createTask = asyncHandler(async (req: Request, res: Response) => {
@@ -9,17 +8,10 @@ export const createTask = asyncHandler(async (req: Request, res: Response) => {
   res.status(201).json({ success: true, data: task });
 });
 
-// GET LIST WITH ADVANCED FILTERS AND SORTING
+// GET LIST
 export const getTasks = asyncHandler(async (req: Request, res: Response) => {
-  const result = await taskService.getTasks(req.query as TaskQueryParams, {
-    userId: Number(req.user!.id),
-    userRole: req.user!.role,
-  });
-  res.json({
-    success: true,
-    data: result.items,
-    pagination: result.pagination,
-  });
+  const tasks = await taskService.getTasks(req.query);
+  res.json({ success: true, data: tasks });
 });
 
 // GET BY ID

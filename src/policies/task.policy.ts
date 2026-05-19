@@ -21,6 +21,12 @@ export interface CommentDeleteContext {
   userRole: string;
 }
 
+export interface CommentEditContext {
+  commentId: number;
+  userId: number;
+  userRole: string;
+}
+
 export const TaskAccessPolicy = {
   async ensureCanReadTask({
     taskId,
@@ -78,11 +84,15 @@ export const TaskAccessPolicy = {
   }: CommentDeleteContext): Promise<void> {
     const comment = await prisma.comment.findUnique({
       where: { id: commentId },
-      select: { id: true, userId: true, taskId: true },
+      select: { id: true, userId: true, taskId: true, isDeleted: true },
     });
 
     if (!comment) {
       throw ApiError.notFound('Comment not found');
+    }
+
+    if (comment.isDeleted) {
+      throw ApiError.badRequest('Comment is already deleted');
     }
 
     const isCommentAuthor = comment.userId === userId;
@@ -102,5 +112,41 @@ export const TaskAccessPolicy = {
     if (!isTaskOwner) {
       throw ApiError.forbidden('You do not have permission to delete this comment');
     }
+  },
+
+  async ensureCanEditComment({ commentId, userId }: CommentEditContext): Promise<{
+    comment: { id: number; userId: number; createdAt: Date; isDeleted: boolean };
+  }> {
+    const comment = await prisma.comment.findUnique({
+      where: { id: commentId },
+      select: { id: true, userId: true, createdAt: true, isDeleted: true },
+    });
+
+    if (!comment) {
+      throw ApiError.notFound('Comment not found');
+    }
+
+    if (comment.isDeleted) {
+      throw ApiError.badRequest('Cannot edit a deleted comment');
+    }
+
+    const isCommentAuthor = comment.userId === userId;
+
+    if (!isCommentAuthor) {
+      throw ApiError.forbidden('Only the comment author can edit this comment');
+    }
+
+    const EDIT_WINDOW_MINUTES = 30;
+    const now = new Date();
+    const createdAt = new Date(comment.createdAt);
+    const minutesPassed = (now.getTime() - createdAt.getTime()) / (1000 * 60);
+
+    if (minutesPassed > EDIT_WINDOW_MINUTES) {
+      throw ApiError.forbidden(
+        `Comment can only be edited within ${EDIT_WINDOW_MINUTES} minutes of creation`,
+      );
+    }
+
+    return { comment };
   },
 };

@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import prisma from '../config/db.js';
 import { ApiError } from '../utils/ApiError.js';
+import { TaskAccessPolicy } from '../policies/task.policy.js';
 
 export const createComment = async (req: Request, res: Response) => {
   const { taskId } = req.params;
@@ -14,7 +15,7 @@ export const createComment = async (req: Request, res: Response) => {
     data: {
       content,
       taskId: Number(taskId),
-      userId: req.user!.id, // 👈 FIX: req.user! (non-null)
+      userId: req.user!.id,
     },
   });
 
@@ -25,7 +26,10 @@ export const getComments = async (req: Request, res: Response) => {
   const { taskId } = req.params;
 
   const comments = await prisma.comment.findMany({
-    where: { taskId: Number(taskId) },
+    where: {
+      taskId: Number(taskId),
+      isDeleted: false,
+    },
     include: { user: { select: { id: true, name: true } } },
     orderBy: { createdAt: 'desc' },
   });
@@ -33,25 +37,43 @@ export const getComments = async (req: Request, res: Response) => {
   return res.json({ success: true, data: comments });
 };
 
+export const updateComment = async (req: Request, res: Response) => {
+  const { id } = req.params;
+  const { content } = req.body;
+
+  await TaskAccessPolicy.ensureCanEditComment({
+    commentId: Number(id),
+    userId: req.user!.id,
+    userRole: req.user!.role,
+  });
+
+  const comment = await prisma.comment.update({
+    where: { id: Number(id) },
+    data: { content },
+  });
+
+  return res.json({ success: true, data: comment });
+};
+
 export const deleteComment = async (req: Request, res: Response) => {
   const { id } = req.params;
 
-  const comment = await prisma.comment.findUnique({
-    where: { id: Number(id) },
+  await TaskAccessPolicy.ensureCanDeleteComment({
+    commentId: Number(id),
+    userId: req.user!.id,
+    userRole: req.user!.role,
   });
 
-  if (!comment) {
-    throw ApiError.notFound('Comment not found');
-  }
-
-  // Only comment owner OR admin can delete
-  if (comment.userId !== req.user!.id && req.user!.role !== 'admin') {
-    // 👆 FIXED using req.user!
-    throw ApiError.forbidden('Not allowed');
-  }
-
-  await prisma.comment.delete({
+  await prisma.comment.update({
     where: { id: Number(id) },
+    data: {
+      isDeleted: true,
+      deletedAt: new Date(),
+      deletedById: req.user!.id,
+      deletedByName: req.user!.name,
+      deletedByEmail: req.user!.email,
+      deletedByRole: req.user!.role,
+    },
   });
 
   return res.json({ success: true, message: 'Comment deleted' });
