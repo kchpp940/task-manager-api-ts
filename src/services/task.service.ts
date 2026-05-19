@@ -1,190 +1,138 @@
+import { Prisma } from '@prisma/client';
 import prisma from '../config/db.js';
 import { ApiError } from '../utils/ApiError.js';
-import { auditService, type OperatorSnapshot } from './audit.service.js';
+import { TaskQueryBuilder, TaskQueryParams } from '../builders/task.query.builder.js';
+
+export interface TaskListContext {
+  userId: number;
+  userRole: string;
+}
+
+export interface PaginatedResult<T> {
+  items: T[];
+  pagination: {
+    page: number;
+    limit: number;
+    totalItems: number;
+    totalPages: number;
+    hasNext: boolean;
+    hasPrev: boolean;
+  };
+}
+
+function buildVisibilityWhere(ctx: TaskListContext): Prisma.TaskWhereInput | undefined {
+  if (ctx.userRole === 'admin') {
+    return undefined;
+  }
+  return {
+    OR: [{ ownerId: ctx.userId }, { assigneeId: ctx.userId }],
+  };
+}
 
 export const taskService = {
-  async createTask(operator: OperatorSnapshot, data: any) {
-    return prisma.$transaction(async (tx) => {
-      const task = await tx.task.create({
-        data: {
-          title: data.title,
-          description: data.description,
-          ownerId: operator.id,
-          status: 'pending',
-        },
-      });
-
-      await tx.auditLog.create({
-        data: auditService.buildLogData(
-          'TASK_CREATED',
-          operator,
-          task.id,
-          task.ownerId,
-          task.assigneeId ?? null,
-          null,
-          {
-            id: task.id,
-            title: task.title,
-            description: task.description,
-            status: task.status,
-          },
-        ),
-      });
-
-      return task;
-    });
-  },
-
-  async getTasks(query: any) {
-    const { status, search, page = 1, limit = 10, dueBefore } = query;
-
-    return prisma.task.findMany({
-      where: {
-        status: status || undefined,
-        title: search ? { contains: search, mode: 'insensitive' } : undefined,
-        createdAt: dueBefore ? { lte: new Date(dueBefore as string) } : undefined,
+  // CREATE
+  async createTask(ownerId: number, data: any) {
+    return prisma.task.create({
+      data: {
+        title: data.title,
+        description: data.description,
+        priority: data.priority || 'medium',
+        dueDate: data.dueDate ? new Date(data.dueDate) : null,
+        ownerId,
+        status: 'pending',
       },
-      skip: (Number(page) - 1) * Number(limit),
-      take: Number(limit),
-      orderBy: { createdAt: 'desc' },
     });
   },
 
+  // GET LIST WITH ADVANCED FILTERS AND SORTING
+  async getTasks(params: TaskQueryParams, ctx: TaskListContext): Promise<PaginatedResult<any>> {
+    const visibilityWhere = buildVisibilityWhere(ctx);
+    const builder = new TaskQueryBuilder(params, visibilityWhere)
+      .applyVisibility()
+      .applyFilters()
+      .applySorting()
+      .applyPagination();
+
+    const [items, totalItems] = await Promise.all([
+      prisma.task.findMany(builder.buildFindManyArgs()),
+      prisma.task.count(builder.buildCountArgs()),
+    ]);
+
+    const page = params.page ?? 1;
+    const limit = params.limit ?? 10;
+    const totalPages = Math.ceil(totalItems / limit);
+
+    return {
+      items,
+      pagination: {
+        page,
+        limit,
+        totalItems,
+        totalPages,
+        hasNext: page < totalPages,
+        hasPrev: page > 1,
+      },
+    };
+  },
+
+  // GET ONE
   async getTaskById(id: number) {
     const task = await prisma.task.findUnique({ where: { id } });
     if (!task) throw ApiError.notFound('Task not found');
     return task;
   },
 
-  async updateTask(operator: OperatorSnapshot, id: number, data: any) {
-    return prisma.$transaction(async (tx) => {
-      const oldTask = await tx.task.findUnique({ where: { id } });
-      if (!oldTask) throw ApiError.notFound('Task not found');
+  // UPDATE
+  async updateTask(id: number, data: any) {
+    const updateData: any = {};
 
-      const task = await tx.task.update({
-        where: { id },
-        data,
-      });
+    if (data.title !== undefined) {
+      updateData.title = data.title;
+    }
+    if (data.description !== undefined) {
+      updateData.description = data.description;
+    }
+    if (data.status !== undefined) {
+      updateData.status = data.status;
+    }
+    if (data.priority !== undefined) {
+      updateData.priority = data.priority;
+    }
+    if (data.dueDate !== undefined) {
+      updateData.dueDate = data.dueDate ? new Date(data.dueDate) : null;
+    }
+    if (data.assigneeId !== undefined) {
+      updateData.assigneeId = data.assigneeId;
+    }
 
-      const oldValues: Record<string, any> = {};
-      const newValues: Record<string, any> = {};
-
-      const trackedFields = ['title', 'description', 'status'];
-      for (const field of trackedFields) {
-        if (data[field] !== undefined && oldTask[field as keyof typeof oldTask] !== data[field]) {
-          oldValues[field] = oldTask[field as keyof typeof oldTask];
-          newValues[field] = data[field];
-        }
-      }
-
-      if (Object.keys(oldValues).length > 0) {
-        await tx.auditLog.create({
-          data: auditService.buildLogData(
-            'TASK_UPDATED',
-            operator,
-            task.id,
-            oldTask.ownerId,
-            oldTask.assigneeId ?? null,
-            oldValues,
-            newValues,
-          ),
-        });
-      }
-
-      return task;
+    return prisma.task.update({
+      where: { id },
+      data: updateData,
     });
   },
 
-  async deleteTask(operator: OperatorSnapshot, id: number) {
-    return prisma.$transaction(async (tx) => {
-      const oldTask = await tx.task.findUnique({ where: { id } });
-      if (!oldTask) throw ApiError.notFound('Task not found');
+  // DELETE
+  async deleteTask(id: number) {
+    await prisma.task.delete({ where: { id } });
+  },
 
-      await tx.task.delete({ where: { id } });
-
-      await tx.auditLog.create({
-        data: auditService.buildLogData(
-          'TASK_DELETED',
-          operator,
-          oldTask.id,
-          oldTask.ownerId,
-          oldTask.assigneeId ?? null,
-          {
-            id: oldTask.id,
-            title: oldTask.title,
-            description: oldTask.description,
-            status: oldTask.status,
-            ownerId: oldTask.ownerId,
-            assigneeId: oldTask.assigneeId,
-          },
-          null,
-        ),
-      });
+  // ASSIGN TASK (ADMIN ONLY)
+  async assignTask(id: number, assigneeId: number) {
+    return prisma.task.update({
+      where: { id },
+      data: { assigneeId },
     });
   },
 
-  async assignTask(operator: OperatorSnapshot, id: number, assigneeId: number) {
-    return prisma.$transaction(async (tx) => {
-      const oldTask = await tx.task.findUnique({ where: { id } });
-      if (!oldTask) throw ApiError.notFound('Task not found');
-
-      const task = await tx.task.update({
-        where: { id },
-        data: { assigneeId },
-      });
-
-      await tx.auditLog.create({
-        data: auditService.buildLogData(
-          'TASK_ASSIGNED',
-          operator,
-          task.id,
-          oldTask.ownerId,
-          task.assigneeId ?? null,
-          {
-            assigneeId: oldTask.assigneeId,
-          },
-          {
-            assigneeId: task.assigneeId,
-          },
-        ),
-      });
-
-      return task;
+  // COMPLETE
+  async markComplete(id: number) {
+    return prisma.task.update({
+      where: { id },
+      data: { status: 'completed' },
     });
   },
 
-  async markComplete(operator: OperatorSnapshot, id: number) {
-    return prisma.$transaction(async (tx) => {
-      const oldTask = await tx.task.findUnique({ where: { id } });
-      if (!oldTask) throw ApiError.notFound('Task not found');
-
-      const task = await tx.task.update({
-        where: { id },
-        data: { status: 'completed' },
-      });
-
-      if (oldTask.status !== 'completed') {
-        await tx.auditLog.create({
-          data: auditService.buildLogData(
-            'TASK_COMPLETED',
-            operator,
-            task.id,
-            oldTask.ownerId,
-            oldTask.assigneeId ?? null,
-            {
-              status: oldTask.status,
-            },
-            {
-              status: task.status,
-            },
-          ),
-        });
-      }
-
-      return task;
-    });
-  },
-
+  // TODAY TASKS
   async getTodayTasks(userId: number) {
     const todayStart = new Date();
     todayStart.setHours(0, 0, 0, 0);

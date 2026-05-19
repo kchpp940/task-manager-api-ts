@@ -24,16 +24,22 @@ model User {
 
 
 model Task {
-  id          Int       @id @default(autoincrement())
-  title       String
-  description String
-  status      String     @default("pending")
-  ownerId     Int
-  assigneeId  Int?
-  owner       User       @relation("owner", fields: [ownerId], references: [id])
-  assignee    User?      @relation("assignee", fields: [assigneeId], references: [id])
-  comments    Comment[]
-  createdAt   DateTime   @default(now())
+  id            Int       @id @default(autoincrement())
+  title         String
+  description   String
+  status        String     @default("pending")
+  priority      String     @default("medium")
+  priorityRank  Int        @default(2)
+  ownerId       Int
+  assigneeId    Int?
+  dueDate       DateTime?
+  owner         User       @relation("owner", fields: [ownerId], references: [id])
+  assignee      User?      @relation("assignee", fields: [assigneeId], references: [id])
+  comments      Comment[]
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  @@index([priorityRank])
 }
 
 model Comment {
@@ -44,36 +50,4 @@ model Comment {
   task      Task     @relation(fields: [taskId], references: [id])
   user      User     @relation(fields: [userId], references: [id])
   createdAt DateTime @default(now())
-}
-
-enum AuditAction {
-  TASK_CREATED
-  TASK_UPDATED
-  TASK_ASSIGNED
-  TASK_COMPLETED
-  TASK_DELETED
-  COMMENT_CREATED
-  COMMENT_DELETED
-}
-
-model AuditLog {
-  id             Int         @id @default(autoincrement())
-  action         AuditAction
-  operatorId     Int
-  operatorName   String
-  operatorEmail  String
-  operatorRole   String
-  taskId         Int?
-  taskOwnerId    Int?
-  taskAssigneeId Int?
-  oldValues      Json?
-  newValues      Json?
-  createdAt      DateTime    @default(now())
-
-  @@index([operatorId])
-  @@index([taskId])
-  @@index([taskOwnerId])
-  @@index([taskAssigneeId])
-  @@index([action])
-  @@index([createdAt])
 }
