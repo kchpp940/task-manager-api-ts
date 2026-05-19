@@ -1,8 +1,8 @@
 import prisma from '../config/db.js';
 import { ApiError } from '../utils/ApiError.js';
+import { reminderService } from './reminder.service.js';
 
 export const userService = {
-  // Get all users (without password)
   async getAllUsers() {
     return prisma.user.findMany({
       select: {
@@ -15,7 +15,6 @@ export const userService = {
     });
   },
 
-  // Create a new user
   async createUser(data: { name: string; email: string; password: string; role?: string }) {
     const existingUser = await prisma.user.findUnique({
       where: { email: data.email },
@@ -37,7 +36,6 @@ export const userService = {
     });
   },
 
-  // Get user by ID (without password)
   async getUserById(id: string) {
     const user = await prisma.user.findUnique({
       where: { id: Number(id) },
@@ -57,18 +55,34 @@ export const userService = {
     return user;
   },
 
-  // Delete user
-  async deleteUser(id: string) {
-    try {
-      return await prisma.user.delete({
-        where: { id: Number(id) },
+  async deleteUser(id: string, currentUserId: number, userRole: string) {
+    const userId = Number(id);
+
+    const assignedTaskIds = await prisma.task.findMany({
+      where: { assigneeId: userId },
+      select: { id: true },
+    });
+
+    const taskIds = assignedTaskIds.map((t) => t.id);
+
+    await prisma.$transaction(async (tx) => {
+      await tx.task.updateMany({
+        where: { assigneeId: userId },
+        data: { assigneeId: null },
       });
-    } catch {
-      throw ApiError.notFound('User not found');
-    }
+
+      await tx.user.delete({
+        where: { id: userId },
+      });
+
+      for (const taskId of taskIds) {
+        await reminderService.syncTaskReminders(tx, taskId, currentUserId, userRole);
+      }
+    });
+
+    return { message: 'User deleted successfully' };
   },
 
-  // Update user
   async updateUser(
     id: string,
     data: Partial<{ name: string; email: string; password: string; role: string }>,

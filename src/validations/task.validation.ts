@@ -1,5 +1,10 @@
 import Joi from 'joi';
 
+const dateValidation = Joi.date().iso().optional().messages({
+  'date.base': 'Invalid date format',
+  'date.format': 'Date must be in ISO format',
+});
+
 export const createTaskValidation = Joi.object({
   title: Joi.string().min(3).max(100).required().messages({
     'string.empty': 'Title is required',
@@ -19,6 +24,10 @@ export const createTaskValidation = Joi.object({
     'number.base': 'Assignee ID must be a number',
     'number.integer': 'Assignee ID must be an integer',
   }),
+
+  dueDate: dateValidation,
+
+  reminderTime: dateValidation,
 }).options({ abortEarly: false, stripUnknown: true });
 
 export const updateTaskValidation = Joi.object({
@@ -26,4 +35,6 @@ export const updateTaskValidation = Joi.object({
   description: Joi.string().max(500).optional(),
   status: Joi.string().valid('pending', 'in-progress', 'completed').optional(),
   assigneeId: Joi.number().integer().optional(),
+  dueDate: dateValidation,
+  reminderTime: dateValidation,
 }).options({ abortEarly: false, stripUnknown: true });

@@ -13,6 +13,7 @@ import authRoutes from './routes/auth.routes.js';
 import taskRoutes from './routes/tasks.routes.js';
 import commentRoutes from './routes/comments.routes.js';
 import userRoutes from './routes/users.routes.js';
+import reminderRoutes from './routes/reminders.routes.js';
 
 dotenv.config();
 
@@ -71,6 +72,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/tasks', taskRoutes);
 app.use('/api', commentRoutes);
 app.use('/api/users', userRoutes);
+app.use('/api/reminders', reminderRoutes);
 
 // Error Handler
 app.use(errorHandler);

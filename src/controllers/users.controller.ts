@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import prisma from '../config/db.js';
 import { ApiError } from '../utils/ApiError.js';
+import { userService } from '../services/user.service.js';
 
 // GET all users
 export const getUsers = async (req: Request, res: Response) => {
@@ -61,10 +62,7 @@ export const updateUserRole = async (req: Request, res: Response) => {
 export const deleteUser = async (req: Request, res: Response) => {
   const { id } = req.validatedData!.params;
 
-  const user = await prisma.user.findUnique({ where: { id } });
-  if (!user) throw ApiError.notFound('User not found');
-
-  await prisma.user.delete({ where: { id } });
+  await userService.deleteUser(id, Number(req.user!.id), req.user!.role);
 
   res.json({ success: true, message: 'User deleted' });
 };
