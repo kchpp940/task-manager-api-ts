@@ -1,5 +1,8 @@
 // src/middlewares/error.middleware.ts
 import { Request, Response, NextFunction } from 'express';
+import { getConfig } from '../config/config.js';
+
+const config = getConfig();
 
 export const errorHandler = (err: any, req: Request, res: Response, _next: NextFunction) => {
   console.error('❌ Error:', err.message);
@@ -12,8 +15,6 @@ export const errorHandler = (err: any, req: Request, res: Response, _next: NextF
   res.status(statusCode).json({
     success: false,
     message,
-    ...(process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'test'
-      ? { stack: err.stack, details: err.details }
-      : {}),
+    ...(!config.server.isProduction ? { stack: err.stack, details: err.details } : {}),
   });
 };

@@ -3,6 +3,9 @@ import jwt from 'jsonwebtoken';
 import { ApiError } from '../utils/ApiError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import prisma from '../config/db.js';
+import { getConfig } from '../config/config.js';
+
+const config = getConfig();
 
 /**
  * JWT payload interface
@@ -29,10 +32,7 @@ export const authenticate = asyncHandler(
     const token = authHeader.substring(7); // remove "Bearer "
 
     try {
-      const jwtSecret = process.env.JWT_SECRET;
-      if (!jwtSecret) throw ApiError.internal('JWT secret missing');
-
-      const decoded = jwt.verify(token, jwtSecret) as JwtPayload;
+      const decoded = jwt.verify(token, config.jwt.secret) as JwtPayload;
 
       // Get user from database
       const user = await prisma.user.findUnique({

@@ -1,3 +1,7 @@
+import { getConfig } from '../config/config.js';
+
+const config = getConfig();
+
 /**
  * Custom API Error class for handling application errors.
  */
@@ -96,6 +100,13 @@ export class ApiError extends Error {
   }
 
   /**
+   * Factory method for 501 Not Implemented errors
+   */
+  static notImplemented(message = 'Not implemented'): ApiError {
+    return new ApiError(501, message);
+  }
+
+  /**
    * Convert error to JSON format
    */
   toJSON(): {
@@ -122,7 +133,7 @@ export class ApiError extends Error {
     }
 
     // Include stack trace in development mode
-    if (process.env.NODE_ENV !== 'production' && this.stack) {
+    if (!config.server.isProduction && this.stack) {
       response.stack = this.stack;
     }
 

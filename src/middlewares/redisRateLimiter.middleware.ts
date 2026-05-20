@@ -1,5 +1,8 @@
 import type { Request, Response, NextFunction } from 'express';
 import { cacheService } from '../services/cache.service.js';
+import { getConfig } from '../config/config.js';
+
+const config = getConfig();
 
 interface RateLimitConfig {
   windowMs: number;
@@ -58,13 +61,13 @@ export const redisRateLimiter = (config: RateLimitConfig) => {
 };
 
 export const apiRateLimiter = redisRateLimiter({
-  windowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS || '900000'),
-  max: parseInt(process.env.RATE_LIMIT_MAX_REQUESTS || '100'),
+  windowMs: config.rateLimit.windowMs,
+  max: config.rateLimit.maxRequests,
 });
 
 export const authRateLimiter = redisRateLimiter({
   windowMs: 15 * 60 * 1000,
-  max: parseInt(process.env.AUTH_RATE_LIMIT_MAX || '5'),
+  max: config.rateLimit.authMaxRequests,
   message: 'Too many authentication attempts, please try again after 15 minutes.',
   skipSuccessfulRequests: true,
 });

@@ -1,8 +1,6 @@
 import type { RedisClientType } from 'redis';
 import { createClient } from 'redis';
-import dotenv from 'dotenv';
-
-dotenv.config();
+import { getConfig } from './config.js';
 
 class RedisClient {
   private client: RedisClientType | null = null;
@@ -14,13 +12,15 @@ class RedisClient {
       return;
     }
 
+    const config = getConfig();
+
     try {
       this.client = createClient({
         socket: {
-          host: process.env.REDIS_HOST || '127.0.0.1',
-          port: Number(process.env.REDIS_PORT) || 6379,
+          host: config.redis.host,
+          port: config.redis.port,
         },
-        password: process.env.REDIS_PASSWORD?.trim() ? process.env.REDIS_PASSWORD : undefined,
+        password: config.redis.password,
       });
 
       this.client.on('connect', () => console.log('🔄 Redis connecting...'));

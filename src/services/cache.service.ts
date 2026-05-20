@@ -1,10 +1,13 @@
 import { redisUtils } from '../utils/redisUtils.js';
+import { getConfig } from '../config/config.js';
+
+const config = getConfig();
 
 export class CacheService {
   private defaultTTL: number;
 
-  constructor(defaultTTL = 3600) {
-    this.defaultTTL = defaultTTL;
+  constructor(defaultTTL?: number) {
+    this.defaultTTL = defaultTTL ?? config.redis.ttl;
   }
 
   // ========================
@@ -123,4 +126,4 @@ export class CacheService {
   }
 }
 
-export const cacheService = new CacheService(parseInt(process.env.REDIS_TTL || '3600'));
+export const cacheService = new CacheService();

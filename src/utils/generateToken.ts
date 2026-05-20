@@ -1,18 +1,16 @@
 import jwt from 'jsonwebtoken';
+import { getConfig } from '../config/config.js';
+
+const config = getConfig();
 
 interface JWTPayload {
-  id: number; // FIXED (was string)
-  email: string; // FIXED (your loginUser sends email)
-  role: string; // FIXED (your loginUser sends role)
+  id: number;
+  email: string;
+  role: string;
 }
 
 export const generateToken = (payload: JWTPayload): string => {
-  const secret = process.env.JWT_SECRET;
-  if (!secret) {
-    throw new Error('JWT_SECRET not set in environment');
-  }
-
-  return jwt.sign(payload, secret, {
-    expiresIn: '1d',
+  return jwt.sign(payload, config.jwt.secret as string, {
+    expiresIn: config.jwt.expire as any,
   });
 };
