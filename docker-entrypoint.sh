@@ -1,14 +1,23 @@
 #!/bin/sh
 set -e
 
+log() {
+  echo "[$(date +'%Y-%m-%dT%H:%M:%S%z')] $*"
+}
+
+error_exit() {
+  echo "[$(date +'%Y-%m-%dT%H:%M:%S%z')] ERROR: $*" >&2
+  exit 1
+}
+
 if [ -z "$DATABASE_URL" ] && [ -n "$PGHOST" ] && [ -n "$PGUSER" ] && [ -n "$PGPASSWORD" ] && [ -n "$PGDATABASE" ]; then
   export DATABASE_URL="postgresql://${PGUSER}:${PGPASSWORD}@${PGHOST}:${PGPORT:-5432}/${PGDATABASE}?sslmode=require"
-  echo "DATABASE_URL not provided; constructed from platform PG env vars."
+  log "DATABASE_URL not provided; constructed from platform PG env vars."
 fi
 
-echo "Running Prisma migrations..."
-npx prisma migrate deploy --schema=./prisma/schema.prisma
+if [ -z "$DATABASE_URL" ]; then
+  error_exit "DATABASE_URL environment variable is not set. Cannot proceed."
+fi
 
-echo "Starting Task Manager API..."
-node dist/server.js
-
+log "=== Starting Task Manager API ==="
+exec node dist/server.js

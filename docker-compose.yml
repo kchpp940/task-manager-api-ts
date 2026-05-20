@@ -1,3 +1,15 @@
+x-common-env: &common-env
+  NODE_ENV: ${NODE_ENV:-production}
+  DATABASE_URL: ${COMPOSE_DATABASE_URL:-postgresql://postgres:postgres@postgres:5432/task_manager?schema=public}
+  REDIS_HOST: ${REDIS_HOST:-redis}
+  REDIS_PORT: ${REDIS_PORT:-6379}
+  REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+  JWT_SECRET: ${JWT_SECRET:-replace_me}
+  JWT_EXPIRE: ${JWT_EXPIRE:-7d}
+  RATE_LIMIT_WINDOW_MS: ${RATE_LIMIT_WINDOW_MS:-900000}
+  RATE_LIMIT_MAX_REQUESTS: ${RATE_LIMIT_MAX_REQUESTS:-100}
+  AUTH_RATE_LIMIT_MAX: ${AUTH_RATE_LIMIT_MAX:-5}
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -32,28 +44,39 @@ services:
       timeout: 5s
       retries: 5
 
+  migrate:
+    container_name: task_manager_migrate
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: migration
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      <<: *common-env
+    restart: "no"
+
   api:
     container_name: task_manager_api
     build:
       context: .
       dockerfile: Dockerfile
+      target: production
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
-    env_file:
-      - .env
+      migrate:
+        condition: service_completed_successfully
     environment:
+      <<: *common-env
       PORT: ${PORT:-3000}
-      NODE_ENV: ${NODE_ENV:-production}
-      DATABASE_URL: ${COMPOSE_DATABASE_URL:-postgresql://postgres:postgres@postgres:5432/task_manager?schema=public}
-      REDIS_HOST: ${REDIS_HOST:-redis}
-      REDIS_PORT: ${REDIS_PORT:-6379}
     ports:
       - "${PORT:-3000}:3000"
+    restart: unless-stopped
 
 volumes:
   postgres_data:
   redis_data:
-
