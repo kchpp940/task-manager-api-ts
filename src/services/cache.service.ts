@@ -40,6 +40,24 @@ export class CacheService {
     return await redisUtils.getJSON<T>(key);
   }
 
+  // =====================================
+  // SESSIONS
+  // =====================================
+
+  async createSession(sessionId: string, userId: string, ttl = 86400): Promise<void> {
+    const key = `session:${sessionId}`;
+    await redisUtils.setJSON(key, { userId, createdAt: Date.now() }, ttl);
+  }
+
+  async getSession(sessionId: string) {
+    const key = `session:${sessionId}`;
+    return await redisUtils.getJSON(key);
+  }
+
+  async deleteSession(sessionId: string) {
+    await redisUtils.del(`session:${sessionId}`);
+  }
+
   // ======================================
   // RATE LIMIT
   // ======================================
@@ -59,6 +77,18 @@ export class CacheService {
     const key = `ratelimit:${identifier}`;
     const value = await redisUtils.get(key);
     return value ? parseInt(value) : 0;
+  }
+
+  // ======================================
+  // TOKEN BLACKLIST
+  // ======================================
+
+  async blacklistToken(token: string, expiresIn: number) {
+    await redisUtils.setEx(`blacklist:${token}`, '1', expiresIn);
+  }
+
+  async isTokenBlacklisted(token: string) {
+    return await redisUtils.exists(`blacklist:${token}`);
   }
 
   // Generic helpers
