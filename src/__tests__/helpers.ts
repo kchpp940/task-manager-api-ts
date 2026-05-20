@@ -2,9 +2,6 @@
 import { PrismaClient } from '@prisma/client';
 import argon2 from 'argon2';
 import jwt from 'jsonwebtoken';
-import { getConfig } from '../config/config.js';
-
-const config = getConfig();
 
 const prisma = new PrismaClient();
 
@@ -46,7 +43,7 @@ export const createTestComment = async (taskId: string, userId: string, override
 };
 
 export const generateTestToken = (userId: string): string => {
-  return jwt.sign({ userId }, config.jwt.secret, {
+  return jwt.sign({ userId }, process.env.JWT_SECRET || 'test-secret', {
     expiresIn: '1h',
   });
 };

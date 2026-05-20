@@ -1,100 +1,122 @@
-import { redisUtils } from '../utils/redisUtils.js';
-import { getConfig } from '../config/config.js';
+import { redisUtils, RedisUnavailableError } from '../utils/redisUtils.js';
+import { redisKeys, REDIS_KEY_CONFIGS, RedisOperationMode } from '../config/redisKeys.js';
+import { authErrors } from '../utils/authErrors.js';
+import { rateLimitErrors } from '../utils/rateLimitErrors.js';
 
-const config = getConfig();
+function wrapAuthRedisError(error: unknown): never {
+  if (error instanceof RedisUnavailableError) {
+    throw authErrors.sessionUnavailable();
+  }
+  throw error;
+}
+
+function wrapRateLimitRedisError(error: unknown): never {
+  if (error instanceof RedisUnavailableError) {
+    throw rateLimitErrors.serviceUnavailable();
+  }
+  throw error;
+}
 
 export class CacheService {
   private defaultTTL: number;
 
-  constructor(defaultTTL?: number) {
-    this.defaultTTL = defaultTTL ?? config.redis.ttl;
+  constructor(defaultTTL = REDIS_KEY_CONFIGS.QUERY.defaultTTL) {
+    this.defaultTTL = defaultTTL;
   }
 
-  // ========================
-  // USER CACHE (using email)
-  // ========================
-
   async cacheUser(email: string, userData: any, ttl?: number): Promise<void> {
-    const key = `user:${email}`;
-    await redisUtils.setJSON(key, userData, ttl || this.defaultTTL);
+    const key = redisKeys.user(email);
+    await redisUtils.setJSON(key, userData, ttl || REDIS_KEY_CONFIGS.USER.defaultTTL);
   }
 
   async getCachedUser(email: string): Promise<any | null> {
-    const key = `user:${email}`;
+    const key = redisKeys.user(email);
     return await redisUtils.getJSON(key);
   }
 
   async invalidateUser(email: string): Promise<void> {
-    const key = `user:${email}`;
+    const key = redisKeys.user(email);
     await redisUtils.del(key);
   }
 
-  // ===================================
-  // Caching for all pages/queries
-  // ===================================
-
   async cacheQuery(queryKey: string, data: any, ttl?: number): Promise<void> {
-    const key = `query:${queryKey}`;
-    await redisUtils.setJSON(key, data, ttl || this.defaultTTL);
+    const key = redisKeys.query(queryKey);
+    await redisUtils.setJSON(key, data, ttl || REDIS_KEY_CONFIGS.QUERY.defaultTTL);
   }
 
   async getCachedQuery<T>(queryKey: string): Promise<T | null> {
-    const key = `query:${queryKey}`;
+    const key = redisKeys.query(queryKey);
     return await redisUtils.getJSON<T>(key);
   }
 
-  // =====================================
-  // SESSIONS
-  // =====================================
-
-  async createSession(sessionId: string, userId: string, ttl = 86400): Promise<void> {
-    const key = `session:${sessionId}`;
-    await redisUtils.setJSON(key, { userId, createdAt: Date.now() }, ttl);
+  async createSession(sessionId: string, userId: string, ttl = REDIS_KEY_CONFIGS.SESSION.defaultTTL): Promise<void> {
+    const key = redisKeys.session(sessionId);
+    try {
+      await redisUtils.setJSON(key, { userId, createdAt: Date.now() }, ttl, RedisOperationMode.FAIL_CLOSED);
+    } catch (error) {
+      wrapAuthRedisError(error);
+    }
   }
 
   async getSession(sessionId: string) {
-    const key = `session:${sessionId}`;
-    return await redisUtils.getJSON(key);
+    const key = redisKeys.session(sessionId);
+    try {
+      return await redisUtils.getJSON(key, RedisOperationMode.FAIL_CLOSED);
+    } catch (error) {
+      wrapAuthRedisError(error);
+    }
   }
 
   async deleteSession(sessionId: string) {
-    await redisUtils.del(`session:${sessionId}`);
+    const key = redisKeys.session(sessionId);
+    try {
+      await redisUtils.del(key, RedisOperationMode.FAIL_CLOSED);
+    } catch (error) {
+      wrapAuthRedisError(error);
+    }
   }
 
-  // ======================================
-  // RATE LIMIT
-  // ======================================
-
   async incrementRateLimit(identifier: string, windowMs: number): Promise<number> {
-    const key = `ratelimit:${identifier}`;
-    const count = await redisUtils.incr(key);
-
-    if (count === 1) {
-      await redisUtils.expire(key, Math.ceil(windowMs / 1000));
+    const key = redisKeys.rateLimit(identifier);
+    try {
+      const count = await redisUtils.incr(key, RedisOperationMode.FAIL_CONFIGURABLE);
+      if (count === 1) {
+        await redisUtils.expire(key, Math.ceil(windowMs / 1000), RedisOperationMode.FAIL_CONFIGURABLE);
+      }
+      return count;
+    } catch (error) {
+      wrapRateLimitRedisError(error);
     }
-
-    return count;
   }
 
   async getRateLimitCount(identifier: string) {
-    const key = `ratelimit:${identifier}`;
-    const value = await redisUtils.get(key);
-    return value ? parseInt(value) : 0;
+    const key = redisKeys.rateLimit(identifier);
+    try {
+      const value = await redisUtils.get(key, RedisOperationMode.FAIL_CONFIGURABLE);
+      return value ? parseInt(value) : 0;
+    } catch (error) {
+      wrapRateLimitRedisError(error);
+    }
   }
 
-  // ======================================
-  // TOKEN BLACKLIST
-  // ======================================
-
-  async blacklistToken(token: string, expiresIn: number) {
-    await redisUtils.setEx(`blacklist:${token}`, '1', expiresIn);
+  async blacklistToken(token: string, expiresIn = REDIS_KEY_CONFIGS.TOKEN_BLACKLIST.defaultTTL) {
+    const key = redisKeys.tokenBlacklist(token);
+    try {
+      await redisUtils.setEx(key, '1', expiresIn, RedisOperationMode.FAIL_CLOSED);
+    } catch (error) {
+      wrapAuthRedisError(error);
+    }
   }
 
-  async isTokenBlacklisted(token: string) {
-    return await redisUtils.exists(`blacklist:${token}`);
+  async isTokenBlacklisted(token: string): Promise<boolean> {
+    const key = redisKeys.tokenBlacklist(token);
+    try {
+      return await redisUtils.exists(key, RedisOperationMode.FAIL_CLOSED);
+    } catch (error) {
+      wrapAuthRedisError(error);
+    }
   }
 
-  // Generic helpers
   async set(key: string, value: any, ttl?: number) {
     await redisUtils.setJSON(key, value, ttl || this.defaultTTL);
   }
@@ -126,4 +148,4 @@ export class CacheService {
   }
 }
 
-export const cacheService = new CacheService();
+export const cacheService = new CacheService(parseInt(process.env.REDIS_TTL || String(REDIS_KEY_CONFIGS.QUERY.defaultTTL)));

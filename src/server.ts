@@ -1,25 +1,11 @@
-import { loadConfig, ConfigValidationError, getConfig } from './config/config.js';
-
-try {
-  loadConfig();
-  console.log('✅ Configuration loaded successfully');
-} catch (error) {
-  if (error instanceof ConfigValidationError) {
-    console.error('❌ ' + error.message);
-  } else {
-    console.error('❌ Failed to load configuration:', error);
-  }
-  process.exit(1);
-}
-
 import express from 'express';
+import dotenv from 'dotenv';
 import morgan from 'morgan';
 import cors from 'cors';
 import helmet from 'helmet';
 import compression from 'compression';
 import { PrismaClient } from '@prisma/client';
 
-const config = getConfig();
 import { redisClient } from './config/redis.js';
 import { apiLimiter } from './middlewares/rateLimiter.middleware.js';
 import { errorHandler } from './middlewares/error.middleware.js';
@@ -27,6 +13,8 @@ import authRoutes from './routes/auth.routes.js';
 import taskRoutes from './routes/tasks.routes.js';
 import commentRoutes from './routes/comments.routes.js';
 import userRoutes from './routes/users.routes.js';
+
+dotenv.config();
 
 const app = express();
 const prisma = new PrismaClient();
@@ -40,20 +28,20 @@ app.use(helmet.crossOriginResourcePolicy({ policy: 'cross-origin' }));
 app.use(compression());
 
 // Apply rate limiter only in non-test environments
-if (!config.server.isTest) {
+if (process.env.NODE_ENV !== 'test') {
   app.use(apiLimiter);
 }
 
 // Logs
-if (config.server.isDevelopment) {
+if (process.env.NODE_ENV !== 'production' && process.env.NODE_ENV !== 'test') {
   app.use(morgan('dev'));
-} else if (config.server.isProduction) {
+} else if (process.env.NODE_ENV === 'production') {
   app.use(morgan('combined'));
 }
 
 // Connect DB + Redis only in non-test environment
 // (Tests handle their own connections)
-if (!config.server.isTest) {
+if (process.env.NODE_ENV !== 'test') {
   (async () => {
     try {
       await prisma.$connect();
@@ -88,12 +76,13 @@ app.use('/api/users', userRoutes);
 app.use(errorHandler);
 
 // Start server only in non-test environment
+const PORT = process.env.PORT || 3000;
 let server: any;
 
-if (!config.server.isTest) {
-  server = app.listen(config.server.port, () => {
-    console.log(`🚀 Server running on port ${config.server.port}`);
-    console.log(`📊 Health: http://localhost:${config.server.port}/health`);
+if (process.env.NODE_ENV !== 'test') {
+  server = app.listen(PORT, () => {
+    console.log(`🚀 Server running on port ${PORT}`);
+    console.log(`📊 Health: http://localhost:${PORT}/health`);
   });
 
   // Graceful shutdown

@@ -41,6 +41,6 @@ router.put(
 // --------------------
 router.delete('/:id', authMiddleware, adminOnly, validate(idParamSchema, 'params'), deleteUser);
 
-router.put('/profile/picture', authMiddleware, uploadProfile, uploadProfilePicture);
+router.put('/profile/picture', authMiddleware, uploadProfile.single('image'), uploadProfilePicture);
 
 export default router;
