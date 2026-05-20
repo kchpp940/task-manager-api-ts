@@ -1,90 +1,76 @@
-import prisma from '../config/db.js';
 import { ApiError } from '../utils/ApiError.js';
+import type { TaskAccessResult, TaskUserContext } from '../types/task.types.js';
 
 export interface TaskAccessContext {
-  taskId: number;
-  userId: number;
-  userRole: string;
-}
-
-export interface TaskWithAccess extends TaskAccessContext {
   task: {
     id: number;
     ownerId: number;
     assigneeId: number | null;
   };
+  userId: number;
+  userRole: string;
 }
 
 export interface CommentDeleteContext {
-  commentId: number;
+  comment: {
+    id: number;
+    userId: number;
+    taskId: number;
+  };
+  taskOwnerId: number | null;
   userId: number;
   userRole: string;
 }
 
 export const TaskAccessPolicy = {
-  async ensureCanReadTask({
-    taskId,
-    userId,
-    userRole,
-  }: TaskAccessContext): Promise<TaskWithAccess> {
-    const task = await prisma.task.findUnique({
-      where: { id: taskId },
-      select: { id: true, ownerId: true, assigneeId: true },
-    });
-
-    if (!task) {
-      throw ApiError.notFound('Task not found');
+  getTaskListFilter({ userId, userRole }: TaskUserContext) {
+    const isAdmin = userRole === 'admin';
+    if (isAdmin) {
+      return {};
     }
+    return { OR: [{ ownerId: userId }, { assigneeId: userId }] };
+  },
 
+  checkTaskAccess(
+    task: { ownerId: number; assigneeId: number | null },
+    { userId, userRole }: TaskUserContext,
+  ): TaskAccessResult {
     const isOwner = task.ownerId === userId;
     const isAssignee = task.assigneeId === userId;
     const isAdmin = userRole === 'admin';
 
-    if (!isOwner && !isAssignee && !isAdmin) {
+    return {
+      canRead: isOwner || isAssignee || isAdmin,
+      canManage: isOwner || isAdmin,
+      isOwner,
+      isAssignee,
+      isAdmin,
+    };
+  },
+
+  ensureCanReadTask({ task, userId, userRole }: TaskAccessContext): void {
+    const access = this.checkTaskAccess(task, { userId, userRole });
+    if (!access.canRead) {
       throw ApiError.forbidden('You do not have permission to access this task');
     }
-
-    return { taskId, userId, userRole, task };
   },
 
-  async ensureCanManageTask({
-    taskId,
-    userId,
-    userRole,
-  }: TaskAccessContext): Promise<TaskWithAccess> {
-    const task = await prisma.task.findUnique({
-      where: { id: taskId },
-      select: { id: true, ownerId: true, assigneeId: true },
-    });
-
-    if (!task) {
-      throw ApiError.notFound('Task not found');
-    }
-
-    const isOwner = task.ownerId === userId;
-    const isAdmin = userRole === 'admin';
-
-    if (!isOwner && !isAdmin) {
+  ensureCanManageTask({ task, userId, userRole }: TaskAccessContext): void {
+    const access = this.checkTaskAccess(task, { userId, userRole });
+    if (!access.canManage) {
       throw ApiError.forbidden('You do not have permission to manage this task');
     }
-
-    return { taskId, userId, userRole, task };
   },
 
-  async ensureCanDeleteComment({
-    commentId,
-    userId,
-    userRole,
-  }: CommentDeleteContext): Promise<void> {
-    const comment = await prisma.comment.findUnique({
-      where: { id: commentId },
-      select: { id: true, userId: true, taskId: true },
-    });
-
-    if (!comment) {
-      throw ApiError.notFound('Comment not found');
+  ensureCanAssignTask({ task, userId, userRole }: TaskAccessContext): void {
+    const isAdmin = userRole === 'admin';
+    const isOwner = task.ownerId === userId;
+    if (!isOwner && !isAdmin) {
+      throw ApiError.forbidden('Only task owner or admin can assign tasks');
     }
+  },
 
+  ensureCanDeleteComment({ comment, taskOwnerId, userId, userRole }: CommentDeleteContext): void {
     const isCommentAuthor = comment.userId === userId;
     const isAdmin = userRole === 'admin';
 
@@ -92,13 +78,7 @@ export const TaskAccessPolicy = {
       return;
     }
 
-    const task = await prisma.task.findUnique({
-      where: { id: comment.taskId },
-      select: { ownerId: true },
-    });
-
-    const isTaskOwner = task && task.ownerId === userId;
-
+    const isTaskOwner = taskOwnerId !== null && taskOwnerId === userId;
     if (!isTaskOwner) {
       throw ApiError.forbidden('You do not have permission to delete this comment');
     }

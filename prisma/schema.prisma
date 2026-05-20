@@ -28,8 +28,6 @@ model Task {
   title       String
   description String
   status      String     @default("pending")
-  priority    String     @default("medium")
-  dueDate     DateTime?
   ownerId     Int
   assigneeId  Int?
   owner       User       @relation("owner", fields: [ownerId], references: [id])

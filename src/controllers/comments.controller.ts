@@ -14,7 +14,7 @@ export const createComment = async (req: Request, res: Response) => {
     data: {
       content,
       taskId: Number(taskId),
-      userId: req.user!.id, // 👈 FIX: req.user! (non-null)
+      userId: req.user!.id,
     },
   });
 
@@ -44,9 +44,7 @@ export const deleteComment = async (req: Request, res: Response) => {
     throw ApiError.notFound('Comment not found');
   }
 
-  // Only comment owner OR admin can delete
   if (comment.userId !== req.user!.id && req.user!.role !== 'admin') {
-    // 👆 FIXED using req.user!
     throw ApiError.forbidden('Not allowed');
   }
 
