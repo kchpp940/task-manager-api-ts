@@ -1,27 +1,22 @@
 import prisma from '../config/db.js';
 import { ApiError } from '../utils/ApiError.js';
-import { reminderService } from './reminder.service.js';
 
 export const taskService = {
-  async createTask(ownerId: number, data: any, userRole: string) {
-    return prisma.$transaction(async (tx) => {
-      const task = await tx.task.create({
-        data: {
-          title: data.title,
-          description: data.description || '',
-          ownerId,
-          status: 'pending',
-          dueDate: data.dueDate ? new Date(data.dueDate) : null,
-          reminderTime: data.reminderTime ? new Date(data.reminderTime) : null,
-        },
-      });
-
-      await reminderService.syncTaskReminders(tx, task.id, ownerId, userRole);
-
-      return task;
+  // CREATE
+  async createTask(ownerId: number, data: any) {
+    return prisma.task.create({
+      data: {
+        title: data.title,
+        description: data.description,
+        ownerId,
+        status: 'pending',
+        priority: data.priority,
+        dueDate: data.dueDate ? new Date(data.dueDate) : null,
+      },
     });
   },
 
+  // GET LIST
   async getTasks(query: any) {
     const { status, search, page = 1, limit = 10, dueBefore } = query;
 
@@ -37,69 +32,43 @@ export const taskService = {
     });
   },
 
+  // GET ONE
   async getTaskById(id: number) {
     const task = await prisma.task.findUnique({ where: { id } });
     if (!task) throw ApiError.notFound('Task not found');
     return task;
   },
 
-  async updateTask(id: number, data: any, currentUserId: number, userRole: string) {
-    return prisma.$transaction(async (tx) => {
-      const updateData: any = { ...data };
-      if (data.dueDate !== undefined) {
-        updateData.dueDate = data.dueDate ? new Date(data.dueDate) : null;
-      }
-      if (data.reminderTime !== undefined) {
-        updateData.reminderTime = data.reminderTime ? new Date(data.reminderTime) : null;
-      }
-
-      const task = await tx.task.update({
-        where: { id },
-        data: updateData,
-      });
-
-      await reminderService.syncTaskReminders(tx, id, currentUserId, userRole);
-
-      return task;
+  // UPDATE
+  async updateTask(id: number, data: any) {
+    return prisma.task.update({
+      where: { id },
+      data,
     });
   },
 
+  // DELETE
   async deleteTask(id: number) {
-    return prisma.$transaction(async (tx) => {
-      await tx.taskReminder.deleteMany({
-        where: { taskId: id },
-      });
+    await prisma.task.delete({ where: { id } });
+  },
 
-      await tx.task.delete({ where: { id } });
+  // ASSIGN TASK (ADMIN ONLY)
+  async assignTask(id: number, assigneeId: number) {
+    return prisma.task.update({
+      where: { id },
+      data: { assigneeId },
     });
   },
 
-  async assignTask(id: number, assigneeId: number | null, currentUserId: number, userRole: string) {
-    return prisma.$transaction(async (tx) => {
-      const task = await tx.task.update({
-        where: { id },
-        data: { assigneeId },
-      });
-
-      await reminderService.syncTaskReminders(tx, id, currentUserId, userRole);
-
-      return task;
+  // COMPLETE
+  async markComplete(id: number) {
+    return prisma.task.update({
+      where: { id },
+      data: { status: 'completed' },
     });
   },
 
-  async markComplete(id: number, _currentUserId: number, _userRole: string) {
-    return prisma.$transaction(async (tx) => {
-      const task = await tx.task.update({
-        where: { id },
-        data: { status: 'completed' },
-      });
-
-      await reminderService.cancelTaskReminders(tx, id);
-
-      return task;
-    });
-  },
-
+  // TODAY TASKS
   async getTodayTasks(userId: number) {
     const todayStart = new Date();
     todayStart.setHours(0, 0, 0, 0);
