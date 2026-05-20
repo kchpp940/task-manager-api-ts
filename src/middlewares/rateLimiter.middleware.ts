@@ -1,19 +1,34 @@
 import rateLimit from 'express-rate-limit';
+import type { Request, Response, NextFunction } from 'express';
+import { ApiError } from '../utils/ApiError.js';
 
-// General API limiter
+const rateLimitHandler = (
+  _req: Request,
+  _res: Response,
+  next: NextFunction,
+  options: any,
+): void => {
+  next(
+    ApiError.tooManyRequests(
+      options.message || 'Too many requests from this IP, please try again later.',
+    ),
+  );
+};
+
 export const apiLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  limit: 100, // Limit each IP to 100 requests
+  windowMs: 15 * 60 * 1000,
+  limit: 100,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   message: 'Too many requests from this IP, please try again later.',
+  handler: rateLimitHandler,
 });
 
-// Stricter limiter for auth endpoints
 export const authLimiter = rateLimit({
-  windowMs: 5 * 60 * 1000, // 5 minutes
-  limit: 10, // Limit login/register attempts
+  windowMs: 5 * 60 * 1000,
+  limit: 10,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   message: 'Too many login attempts, please try again later.',
+  handler: rateLimitHandler,
 });

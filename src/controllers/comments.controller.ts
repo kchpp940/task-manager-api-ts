@@ -1,8 +1,9 @@
 import { Request, Response } from 'express';
 import prisma from '../config/db.js';
 import { ApiError } from '../utils/ApiError.js';
+import { asyncHandler } from '../utils/asyncHandler.js';
 
-export const createComment = async (req: Request, res: Response) => {
+export const createComment = asyncHandler(async (req: Request, res: Response) => {
   const { taskId } = req.params;
   const { content } = req.body;
 
@@ -14,14 +15,14 @@ export const createComment = async (req: Request, res: Response) => {
     data: {
       content,
       taskId: Number(taskId),
-      userId: req.user!.id, // 👈 FIX: req.user! (non-null)
+      userId: req.user!.id,
     },
   });
 
-  return res.json({ success: true, data: comment });
-};
+  res.json({ success: true, data: comment });
+});
 
-export const getComments = async (req: Request, res: Response) => {
+export const getComments = asyncHandler(async (req: Request, res: Response) => {
   const { taskId } = req.params;
 
   const comments = await prisma.comment.findMany({
@@ -30,10 +31,10 @@ export const getComments = async (req: Request, res: Response) => {
     orderBy: { createdAt: 'desc' },
   });
 
-  return res.json({ success: true, data: comments });
-};
+  res.json({ success: true, data: comments });
+});
 
-export const deleteComment = async (req: Request, res: Response) => {
+export const deleteComment = asyncHandler(async (req: Request, res: Response) => {
   const { id } = req.params;
 
   const comment = await prisma.comment.findUnique({
@@ -44,9 +45,7 @@ export const deleteComment = async (req: Request, res: Response) => {
     throw ApiError.notFound('Comment not found');
   }
 
-  // Only comment owner OR admin can delete
   if (comment.userId !== req.user!.id && req.user!.role !== 'admin') {
-    // 👆 FIXED using req.user!
     throw ApiError.forbidden('Not allowed');
   }
 
@@ -54,5 +53,5 @@ export const deleteComment = async (req: Request, res: Response) => {
     where: { id: Number(id) },
   });
 
-  return res.json({ success: true, message: 'Comment deleted' });
-};
+  res.json({ success: true, message: 'Comment deleted' });
+});

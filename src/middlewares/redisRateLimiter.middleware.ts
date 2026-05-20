@@ -1,5 +1,6 @@
 import type { Request, Response, NextFunction } from 'express';
 import { cacheService } from '../services/cache.service.js';
+import { ApiError } from '../utils/ApiError.js';
 
 interface RateLimitConfig {
   windowMs: number;
@@ -28,11 +29,7 @@ export const redisRateLimiter = (config: RateLimitConfig) => {
       res.setHeader('X-RateLimit-Reset', Date.now() + windowMs);
 
       if (count > max) {
-        return res.status(429).json({
-          success: false,
-          message,
-          retryAfter: windowMs / 1000,
-        });
+        return next(ApiError.tooManyRequests(message));
       }
 
       if (skipSuccessfulRequests) {
@@ -51,6 +48,9 @@ export const redisRateLimiter = (config: RateLimitConfig) => {
 
       next();
     } catch (error) {
+      if (error instanceof ApiError) {
+        return next(error);
+      }
       console.error('Rate limiter error:', error);
       next();
     }

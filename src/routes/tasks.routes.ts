@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { compose } from '../middlewares/compose.js';
 import { authMiddleware } from '../middlewares/auth.middleware.js';
 import {
   createTask,
@@ -7,21 +8,17 @@ import {
   updateTask,
   deleteTask,
   completeTask,
-  assignTask, // ⭐ MUST BE IMPORTED
+  assignTask,
 } from '../controllers/tasks.controller.js';
 
-const taskRouter = Router();
-
-taskRouter.post('/', authMiddleware, createTask);
-taskRouter.get('/', authMiddleware, getTasks);
-taskRouter.get('/:id', authMiddleware, getTaskById);
-taskRouter.put('/:id', authMiddleware, updateTask);
-taskRouter.delete('/:id', authMiddleware, deleteTask);
-
-// ⭐ COMPLETE TASK
-taskRouter.put('/:id/complete', authMiddleware, completeTask);
-
-// ⭐ ASSIGN TASK (the route you were missing!)
-taskRouter.put('/:id/assign', authMiddleware, assignTask);
-
-export default taskRouter;
+export const createTaskRoutes = (): Router => {
+  const router = Router();
+  router.post('/', ...compose(authMiddleware, createTask));
+  router.get('/', ...compose(authMiddleware, getTasks));
+  router.get('/:id', ...compose(authMiddleware, getTaskById));
+  router.put('/:id', ...compose(authMiddleware, updateTask));
+  router.delete('/:id', ...compose(authMiddleware, deleteTask));
+  router.put('/:id/complete', ...compose(authMiddleware, completeTask));
+  router.put('/:id/assign', ...compose(authMiddleware, assignTask));
+  return router;
+};

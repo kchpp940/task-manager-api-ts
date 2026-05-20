@@ -10,14 +10,11 @@ export const validate = (schema: any, location: 'body' | 'params' | 'query' = 'b
 
     if (error) {
       const msg = error.details.map((d: ValidationErrorItem) => d.message).join(', ');
-      throw ApiError.badRequest(msg);
+      return next(ApiError.badRequest(msg));
     }
 
-    // Store validated data safely
     if (!req.validatedData) req.validatedData = {};
     req.validatedData[location] = value;
-
-    // Replace the source only for body/params/query
     req[location] = value;
 
     next();

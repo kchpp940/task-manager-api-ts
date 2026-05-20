@@ -14,14 +14,8 @@ COPY package*.json ./
 COPY tsconfig*.json ./
 COPY prisma ./prisma
 COPY src ./src
-RUN npm run prisma:generate
+RUN npx prisma generate
 RUN npm run build
-
-FROM base AS migration
-COPY --from=build /app/node_modules ./node_modules
-COPY --from=build /app/prisma ./prisma
-COPY package*.json ./
-ENTRYPOINT ["npm", "run", "prisma:deploy"]
 
 FROM node:22-alpine AS production
 WORKDIR /app
@@ -39,3 +33,4 @@ RUN chmod +x docker-entrypoint.sh
 EXPOSE 3000
 
 CMD ["./docker-entrypoint.sh"]
+

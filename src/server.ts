@@ -1,46 +1,21 @@
 import express from 'express';
 import dotenv from 'dotenv';
-import morgan from 'morgan';
-import cors from 'cors';
-import helmet from 'helmet';
-import compression from 'compression';
 import { PrismaClient } from '@prisma/client';
 
 import { redisClient } from './config/redis.js';
-import { apiLimiter } from './middlewares/rateLimiter.middleware.js';
-import { errorHandler } from './middlewares/error.middleware.js';
-import authRoutes from './routes/auth.routes.js';
-import taskRoutes from './routes/tasks.routes.js';
-import commentRoutes from './routes/comments.routes.js';
-import userRoutes from './routes/users.routes.js';
+import {
+  registerGlobalMiddleware,
+  registerErrorHandler,
+} from './middlewares/middlewareRegistry.js';
+import { registerRoutes } from './routes/index.js';
 
 dotenv.config();
 
 const app = express();
 const prisma = new PrismaClient();
 
-// Middlewares
-app.use(express.json({ limit: '50mb' }));
-app.use(express.urlencoded({ extended: true }));
-app.use(cors());
-app.use(helmet());
-app.use(helmet.crossOriginResourcePolicy({ policy: 'cross-origin' }));
-app.use(compression());
+registerGlobalMiddleware(app);
 
-// Apply rate limiter only in non-test environments
-if (process.env.NODE_ENV !== 'test') {
-  app.use(apiLimiter);
-}
-
-// Logs
-if (process.env.NODE_ENV !== 'production' && process.env.NODE_ENV !== 'test') {
-  app.use(morgan('dev'));
-} else if (process.env.NODE_ENV === 'production') {
-  app.use(morgan('combined'));
-}
-
-// Connect DB + Redis only in non-test environment
-// (Tests handle their own connections)
 if (process.env.NODE_ENV !== 'test') {
   (async () => {
     try {
@@ -56,7 +31,6 @@ if (process.env.NODE_ENV !== 'test') {
   })();
 }
 
-// Health check
 app.get('/health', async (req, res) => {
   res.json({
     status: 'OK',
@@ -66,16 +40,10 @@ app.get('/health', async (req, res) => {
   });
 });
 
-// Routes
-app.use('/api/auth', authRoutes);
-app.use('/api/tasks', taskRoutes);
-app.use('/api', commentRoutes);
-app.use('/api/users', userRoutes);
+registerRoutes(app);
 
-// Error Handler
-app.use(errorHandler);
+registerErrorHandler(app);
 
-// Start server only in non-test environment
 const PORT = process.env.PORT || 3000;
 let server: any;
 
@@ -85,7 +53,6 @@ if (process.env.NODE_ENV !== 'test') {
     console.log(`📊 Health: http://localhost:${PORT}/health`);
   });
 
-  // Graceful shutdown
   const gracefulShutdown = async (signal: string) => {
     console.log(`\n${signal} received. Starting graceful shutdown...`);
 
@@ -106,7 +73,6 @@ if (process.env.NODE_ENV !== 'test') {
       }
     });
 
-    // Force close after 10 seconds
     setTimeout(() => {
       console.error('❌ Forced shutdown after timeout');
       process.exit(1);
