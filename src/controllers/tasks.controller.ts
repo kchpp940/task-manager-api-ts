@@ -1,80 +1,51 @@
 import { Request, Response } from 'express';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { taskService } from '../services/task.service.js';
-import type {
-  CreateTaskInput,
-  UpdateTaskInput,
-  TaskQueryInput,
-  TaskUserContext,
-} from '../types/task.types.js';
 
-const getUserContext = (req: Request): TaskUserContext => ({
-  userId: req.user!.id,
-  userRole: req.user!.role,
-});
-
+// CREATE TASK
 export const createTask = asyncHandler(async (req: Request, res: Response) => {
-  const userContext = getUserContext(req);
-  const input: CreateTaskInput = {
-    title: req.body.title,
-    description: req.body.description,
-    status: req.body.status,
-    assigneeId: req.body.assigneeId,
-  };
-  const task = await taskService.createTask(userContext.userId, input);
+  const task = await taskService.createTask(Number(req.user!.id), req.body);
   res.status(201).json({ success: true, data: task });
 });
 
+// GET LIST
 export const getTasks = asyncHandler(async (req: Request, res: Response) => {
-  const userContext = getUserContext(req);
-  const tasks = await taskService.getTasks(req.query as TaskQueryInput, userContext);
+  const tasks = await taskService.getTasks(req.query);
   res.json({ success: true, data: tasks });
 });
 
+// GET BY ID
 export const getTaskById = asyncHandler(async (req: Request, res: Response) => {
-  const userContext = getUserContext(req);
-  const taskId = Number(req.params.id);
-  const task = await taskService.getTaskById(taskId, userContext);
+  const task = await taskService.getTaskById(Number(req.params.id));
   res.json({ success: true, data: task });
 });
 
+// UPDATE
 export const updateTask = asyncHandler(async (req: Request, res: Response) => {
-  const userContext = getUserContext(req);
-  const taskId = Number(req.params.id);
-  const input: UpdateTaskInput = {
-    title: req.body.title,
-    description: req.body.description,
-    status: req.body.status,
-    assigneeId: req.body.assigneeId,
-  };
-  const task = await taskService.updateTask(taskId, input, userContext);
+  const task = await taskService.updateTask(Number(req.params.id), req.body);
   res.json({ success: true, data: task });
 });
 
+// DELETE
 export const deleteTask = asyncHandler(async (req: Request, res: Response) => {
-  const userContext = getUserContext(req);
-  const taskId = Number(req.params.id);
-  await taskService.deleteTask(taskId, userContext);
+  await taskService.deleteTask(Number(req.params.id));
   res.json({ success: true, message: 'Task deleted' });
 });
 
+// ASSIGN
 export const assignTask = asyncHandler(async (req: Request, res: Response) => {
-  const userContext = getUserContext(req);
-  const taskId = Number(req.params.id);
-  const assigneeId = Number(req.body.assigneeId);
-  const task = await taskService.assignTask(taskId, assigneeId, userContext);
+  const task = await taskService.assignTask(Number(req.params.id), Number(req.body.assigneeId));
   res.json({ success: true, data: task });
 });
 
+// MARK COMPLETE
 export const completeTask = asyncHandler(async (req: Request, res: Response) => {
-  const userContext = getUserContext(req);
-  const taskId = Number(req.params.id);
-  const task = await taskService.markComplete(taskId, userContext);
+  const task = await taskService.markComplete(Number(req.params.id));
   res.json({ success: true, data: task });
 });
 
+// TODAY TASKS
 export const getTodayTasks = asyncHandler(async (req: Request, res: Response) => {
-  const userContext = getUserContext(req);
-  const tasks = await taskService.getTodayTasks(userContext.userId);
+  const tasks = await taskService.getTodayTasks(Number(req.user!.id));
   res.json({ success: true, data: tasks });
 });
