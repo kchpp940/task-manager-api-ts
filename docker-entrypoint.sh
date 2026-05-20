@@ -6,9 +6,5 @@ if [ -z "$DATABASE_URL" ] && [ -n "$PGHOST" ] && [ -n "$PGUSER" ] && [ -n "$PGPA
   echo "DATABASE_URL not provided; constructed from platform PG env vars."
 fi
 
-echo "Running Prisma migrations..."
-npx prisma migrate deploy --schema=./prisma/schema.prisma
-
 echo "Starting Task Manager API..."
-node dist/server.js
-
+exec npm run start

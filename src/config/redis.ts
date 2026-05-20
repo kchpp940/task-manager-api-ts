@@ -7,7 +7,6 @@ dotenv.config();
 class RedisClient {
   private client: RedisClientType | null = null;
   private isConnected = false;
-  private enableFallback = true;
 
   async connect(): Promise<void> {
     if (this.isConnected && this.client) {
@@ -31,7 +30,7 @@ class RedisClient {
       });
       this.client.on('error', (err) => {
         this.isConnected = false;
-        console.error('❌ Redis Client Error:', err.message);
+        console.error('❌ Redis Client Error:', err);
       });
       this.client.on('reconnecting', () => {
         this.isConnected = false;
@@ -52,17 +51,6 @@ class RedisClient {
     return this.client;
   }
 
-  getClientSafe(): RedisClientType | null {
-    if (!this.client || !this.isConnected) {
-      return null;
-    }
-    return this.client;
-  }
-
-  isAvailable(): boolean {
-    return this.isConnected && this.client !== null;
-  }
-
   async disconnect(): Promise<void> {
     if (this.client) {
       await this.client.quit();
@@ -75,6 +63,7 @@ class RedisClient {
     return this.isConnected;
   }
 
+  // Add methods needed for testing
   async select(db: number): Promise<void> {
     if (!this.client || !this.isConnected) {
       throw new Error('Redis client is not connected');
@@ -91,14 +80,6 @@ class RedisClient {
 
   isOpen(): boolean {
     return this.isConnected && this.client !== null;
-  }
-
-  setFallback(enabled: boolean): void {
-    this.enableFallback = enabled;
-  }
-
-  isFallbackEnabled(): boolean {
-    return this.enableFallback;
   }
 }
 

@@ -32,22 +32,37 @@ services:
       timeout: 5s
       retries: 5
 
+  migrate:
+    container_name: task_manager_migrate
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: migration
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql://postgres:postgres@postgres:5432/task_manager?schema=public}
+    restart: "no"
+
   api:
     container_name: task_manager_api
     build:
       context: .
       dockerfile: Dockerfile
+      target: production
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     env_file:
       - .env
     environment:
       PORT: ${PORT:-3000}
-      NODE_ENV: ${NODE_ENV:-production}
-      DATABASE_URL: ${COMPOSE_DATABASE_URL:-postgresql://postgres:postgres@postgres:5432/task_manager?schema=public}
+      DATABASE_URL: ${DATABASE_URL:-postgresql://postgres:postgres@postgres:5432/task_manager?schema=public}
       REDIS_HOST: ${REDIS_HOST:-redis}
       REDIS_PORT: ${REDIS_PORT:-6379}
     ports:
@@ -56,4 +71,3 @@ services:
 volumes:
   postgres_data:
   redis_data:
-

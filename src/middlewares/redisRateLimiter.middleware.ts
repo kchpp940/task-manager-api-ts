@@ -1,18 +1,11 @@
 import type { Request, Response, NextFunction } from 'express';
 import { cacheService } from '../services/cache.service.js';
-import { rateLimitErrors, isRateLimitServiceError } from '../utils/rateLimitErrors.js';
-
-export enum RateLimitFallback {
-  ALLOW = 'ALLOW',
-  BLOCK = 'BLOCK',
-}
 
 interface RateLimitConfig {
   windowMs: number;
   max: number;
   message?: string;
   skipSuccessfulRequests?: boolean;
-  fallback?: RateLimitFallback;
 }
 
 export const redisRateLimiter = (config: RateLimitConfig) => {
@@ -21,7 +14,6 @@ export const redisRateLimiter = (config: RateLimitConfig) => {
     max,
     message = 'Too many requests, please try again later.',
     skipSuccessfulRequests = false,
-    fallback = RateLimitFallback.ALLOW,
   } = config;
 
   return async (req: Request, res: Response, next: NextFunction) => {
@@ -49,6 +41,7 @@ export const redisRateLimiter = (config: RateLimitConfig) => {
           if (res.statusCode < 400) {
             cacheService.getRateLimitCount(key).then((currentCount) => {
               if (currentCount > 0) {
+                // Custom logic if needed
               }
             });
           }
@@ -59,18 +52,7 @@ export const redisRateLimiter = (config: RateLimitConfig) => {
       next();
     } catch (error) {
       console.error('Rate limiter error:', error);
-
-      if (isRateLimitServiceError(error)) {
-        if (fallback === RateLimitFallback.ALLOW) {
-          console.warn('⚠️ Rate limiter fallback: ALLOW request due to service unavailability');
-          return next();
-        }
-        if (fallback === RateLimitFallback.BLOCK) {
-          return next(rateLimitErrors.serviceUnavailable());
-        }
-      }
-
-      return next(error);
+      next();
     }
   };
 };
@@ -78,7 +60,6 @@ export const redisRateLimiter = (config: RateLimitConfig) => {
 export const apiRateLimiter = redisRateLimiter({
   windowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS || '900000'),
   max: parseInt(process.env.RATE_LIMIT_MAX_REQUESTS || '100'),
-  fallback: RateLimitFallback.ALLOW,
 });
 
 export const authRateLimiter = redisRateLimiter({
@@ -86,5 +67,4 @@ export const authRateLimiter = redisRateLimiter({
   max: parseInt(process.env.AUTH_RATE_LIMIT_MAX || '5'),
   message: 'Too many authentication attempts, please try again after 15 minutes.',
   skipSuccessfulRequests: true,
-  fallback: RateLimitFallback.BLOCK,
 });
